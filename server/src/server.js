@@ -2,12 +2,15 @@ import http from "http";
 import { env } from "./config/env.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 import { createApp } from "./app.js";
+import { initSocketServer } from "./sockets/socketServer.js";
+import { stopAllSimulations } from "./services/simulatorService.js";
 
 async function bootstrap() {
   await connectDB();
 
   const app = createApp();
   const httpServer = http.createServer(app);
+  const io = initSocketServer(httpServer);
 
   httpServer.listen(env.PORT, () => {
     console.log(`KIRA server listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
@@ -15,6 +18,7 @@ async function bootstrap() {
 
   const shutdown = async (signal) => {
     console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+    stopAllSimulations(io);
     httpServer.close(async () => {
       await disconnectDB();
       process.exit(0);

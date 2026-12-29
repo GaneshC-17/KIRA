@@ -10,7 +10,11 @@ import {
   createIncident,
   transitionIncidentStatus,
 } from "../services/dispatchService.js";
-import { INCIDENT_STATES } from "../services/incidentFsm.js";
+import { INCIDENT_STATES, isTerminalStatus } from "../services/incidentFsm.js";
+import { emitCorridorAlerts } from "../services/corridorService.js";
+import { dispatchNotification } from "../services/notificationAdapter.js";
+import { startSimulation, stopSimulation } from "../services/simulatorService.js";
+import { getIO } from "../sockets/socketServer.js";
 
 const ACTIVE_STATUSES = [
   INCIDENT_STATES.ACTIVE,
@@ -66,6 +70,15 @@ export const listActiveSchema = z.object({
   }),
 });
 
+export const simulateSchema = z.object({
+  params: z.object({
+    id: objectIdSchema,
+  }),
+  body: z.object({
+    action: z.enum(["start", "stop"]),
+  }),
+});
+
 export const createIncidentHandler = asyncHandler(async (req, res) => {
   const idempotencyKey = req.header("Idempotency-Key")?.trim();
   if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
@@ -85,6 +98,32 @@ export const createIncidentHandler = asyncHandler(async (req, res) => {
     notes: req.body.notes,
     idempotencyKey,
   });
+
+  if (!replayed) {
+    const io = getIO();
+    io?.emit("incident:created", { incident });
+
+    const alertedSockets = await emitCorridorAlerts({
+      io,
+      incidentId: incident._id,
+      centerPoint: incident.location.coordinates,
+      radiusMeters: incident.corridorRadiusMeters,
+      alertType: "ACCIDENT_NEARBY",
+      message: "Accident reported ahead — please slow down or take an alternate route.",
+      routeHint: "Keep left lane clear for incoming emergency responders.",
+    });
+
+    await dispatchNotification({
+      incidentId: incident._id,
+      channel: "COMMUTER_PUSH",
+      recipient: `geofence:${alertedSockets.size}_commuters`,
+      payload: {
+        alertedCount: alertedSockets.size,
+        radiusMeters: incident.corridorRadiusMeters,
+        alertType: "ACCIDENT_NEARBY",
+      },
+    });
+  }
 
   res.status(replayed ? 200 : 201).json({
     success: true,
@@ -145,6 +184,10 @@ export const acceptIncidentHandler = asyncHandler(async (req, res) => {
     ambulanceId: req.body?.ambulanceId,
   });
 
+  const io = getIO();
+  io?.to(`incident:${incident._id}`).emit("incident:updated", { incident });
+  io?.emit("incident:updated", { incident });
+
   res.status(200).json({
     success: true,
     data: { incident },
@@ -159,9 +202,29 @@ export const updateIncidentStatusHandler = asyncHandler(async (req, res) => {
     actor: req.user,
   });
 
+  const io = getIO();
+  if (isTerminalStatus(incident.status)) {
+    stopSimulation(incident._id, io);
+  }
+  io?.to(`incident:${incident._id}`).emit("incident:updated", { incident });
+  io?.emit("incident:updated", { incident });
+
   res.status(200).json({
     success: true,
     data: { incident },
+  });
+});
+
+export const simulateIncidentHandler = asyncHandler(async (req, res) => {
+  const io = getIO();
+  const result =
+    req.body.action === "start"
+      ? await startSimulation(req.params.id, io)
+      : stopSimulation(req.params.id, io);
+
+  res.status(200).json({
+    success: true,
+    data: result,
   });
 });
 

@@ -9,6 +9,8 @@ import {
   incidentIdParamSchema,
   listActiveIncidentsHandler,
   listActiveSchema,
+  simulateIncidentHandler,
+  simulateSchema,
   trackIncidentByTokenHandler,
   updateIncidentStatusHandler,
   updateStatusSchema,
@@ -32,6 +34,13 @@ router.post(
   acceptIncidentHandler
 );
 router.patch("/:id/status", requireAuth, validate(updateStatusSchema), updateIncidentStatusHandler);
+router.post(
+  "/:id/simulate",
+  requireAuth,
+  requireRole("responder"),
+  validate(simulateSchema),
+  simulateIncidentHandler
+);
 router.get(
   "/:id/notifications",
   requireAuth,
