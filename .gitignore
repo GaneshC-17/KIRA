@@ -1,0 +1,11 @@
+node_modules/
+.env
+server/.env
+client/.env
+client/dist/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+phases/
+KIRA_SPEC.md

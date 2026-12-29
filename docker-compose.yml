@@ -1,0 +1,14 @@
+# Optional local MongoDB for reviewers without MongoDB installed locally.
+# Usage: docker compose up -d
+services:
+  mongo:
+    image: mongo:7
+    container_name: kira-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - kira_mongo_data:/data/db
+
+volumes:
+  kira_mongo_data:

@@ -1,0 +1,22 @@
+{
+  "name": "kira",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KIRA — Real-Time Emergency Dispatch & Ambulance Corridor Platform (MERN)",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server test",
+    "test:server": "npm --prefix server test",
+    "build": "npm --prefix client run build",
+    "lint": "npm --prefix server run lint",
+    "format": "prettier --write --no-error-on-unmatched-pattern \"server/src/**/*.js\" \"server/tests/**/*.js\" \"client/src/**/*.{js,jsx,css}\"",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern \"server/src/**/*.js\" \"server/tests/**/*.js\"",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}
