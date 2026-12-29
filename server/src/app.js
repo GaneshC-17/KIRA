@@ -1,10 +1,47 @@
 import express from "express";
 import mongoose from "mongoose";
+import helmet from "helmet";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import morgan from "morgan";
+import rateLimit from "express-rate-limit";
+import { env } from "./config/env.js";
+import authRoutes from "./routes/authRoutes.js";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
   const app = express();
 
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CLIENT_ORIGIN,
+      credentials: true,
+    })
+  );
   app.use(express.json({ limit: "100kb" }));
+  app.use(cookieParser());
+
+  if (env.NODE_ENV !== "test") {
+    app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+  }
+
+  if (env.NODE_ENV !== "test") {
+    const authLimiter = rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        success: false,
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many auth requests. Please try again later.",
+        },
+      },
+    });
+    app.use("/api/auth", authLimiter);
+  }
 
   app.get("/api/health", (_req, res) => {
     res.status(200).json({
@@ -15,6 +52,13 @@ export function createApp() {
       },
     });
   });
+
+  app.use("/api/auth", authRoutes);
+
+  // Domain routes (/api/incidents, /api/hospitals, /api/commuters) added next
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 }
