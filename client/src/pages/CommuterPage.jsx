@@ -158,6 +158,11 @@ export default function CommuterPage({ socket }) {
           heightClass="h-[480px]"
           incidents={activeIncidents}
           ambulances={Object.values(liveAmbulances)}
+          hospitals={
+            activeIncidents[0]?.targetHospitalId ? [activeIncidents[0].targetHospitalId] : []
+          }
+          routeToScene={activeIncidents[0]?.routeToScene || []}
+          routeToHospital={activeIncidents[0]?.routeToHospital || []}
           corridorCircle={
             activeIncidents[0]
               ? {
@@ -172,6 +177,14 @@ export default function CommuterPage({ socket }) {
             label: "Your commuter location",
           }}
         />
+        <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-slate-500">
+          <span><strong className="text-red-600">!</strong> Accident</span>
+          <span><strong className="text-emerald-600">A</strong> Ambulance (Live)</span>
+          <span><strong className="text-blue-600">H</strong> Destination Hospital</span>
+          <span><strong className="text-indigo-600">P</strong> Your Pin</span>
+          <span><strong className="text-amber-600">- -</strong> Path to Patient</span>
+          <span><strong className="text-emerald-600">—</strong> Green Corridor to Hospital</span>
+        </div>
       </div>
     </div>
   );
