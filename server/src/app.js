@@ -7,6 +7,9 @@ import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 import { env } from "./config/env.js";
 import authRoutes from "./routes/authRoutes.js";
+import incidentRoutes from "./routes/incidentRoutes.js";
+import hospitalRoutes from "./routes/hospitalRoutes.js";
+import commuterRoutes from "./routes/commuterRoutes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
@@ -41,6 +44,21 @@ export function createApp() {
       },
     });
     app.use("/api/auth", authLimiter);
+
+    const sosLimiter = rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 20,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        success: false,
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many SOS requests. Please try again shortly.",
+        },
+      },
+    });
+    app.post("/api/incidents", sosLimiter);
   }
 
   app.get("/api/health", (_req, res) => {
@@ -54,8 +72,9 @@ export function createApp() {
   });
 
   app.use("/api/auth", authRoutes);
-
-  // Domain routes (/api/incidents, /api/hospitals, /api/commuters) added next
+  app.use("/api/incidents", incidentRoutes);
+  app.use("/api/hospitals", hospitalRoutes);
+  app.use("/api/commuters", commuterRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
