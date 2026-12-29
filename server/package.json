@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/seed/seed.js",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --fileParallelism=false",
     "lint": "eslint ."
   },
   "dependencies": {
