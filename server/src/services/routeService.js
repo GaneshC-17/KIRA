@@ -1,7 +1,9 @@
 import { env } from "../config/env.js";
+import { metrics } from "./metricsService.js";
 import { estimateDurationSeconds, haversineMeters, interpolatePoints } from "../utils/geoUtils.js";
 
 function buildFallbackRoute(from, to) {
+  metrics.inc("osrmFallbacks");
   const points = interpolatePoints(from, to, 25);
   const distanceMeters = Math.round(haversineMeters(from, to));
   const durationSeconds = estimateDurationSeconds(distanceMeters, 35);
@@ -18,6 +20,7 @@ function buildFallbackRoute(from, to) {
  * falling back deterministically to linear interpolation on timeout/error.
  */
 export async function getRoute([fromLng, fromLat], [toLng, toLat]) {
+  metrics.inc("osrmCalls");
   if (env.NODE_ENV === "test") {
     return buildFallbackRoute([fromLng, fromLat], [toLng, toLat]);
   }

@@ -3,9 +3,10 @@ import { Ambulance } from "../models/Ambulance.js";
 import { Incident } from "../models/Incident.js";
 import { AppError } from "../utils/AppError.js";
 import { toGeoJsonPoint } from "../utils/geoUtils.js";
-import { emitCorridorAlerts } from "./corridorService.js";
+import { emitForwardCorridorAlerts } from "./corridorService.js";
 import { transitionIncidentStatus } from "./dispatchService.js";
 import { INCIDENT_STATES, isTerminalStatus } from "./incidentFsm.js";
+import { metrics } from "./metricsService.js";
 
 const activeSimulations = new Map();
 
@@ -114,10 +115,27 @@ export async function startSimulation(incidentId, io = null) {
 
       const point = currentPhase.points[state.pointIndex];
       const [lng, lat] = point;
+      const incomingTs = new Date();
 
-      await Ambulance.findByIdAndUpdate(ambulanceId, {
-        $set: { location: toGeoJsonPoint(lng, lat) },
-      });
+      // Out-of-order telemetry guard: reject stale GPS timestamps
+      const updatedAmb = await Ambulance.findOneAndUpdate(
+        {
+          _id: ambulanceId,
+          $or: [{ locationUpdatedAt: null }, { locationUpdatedAt: { $lte: incomingTs } }],
+        },
+        {
+          $set: {
+            location: toGeoJsonPoint(lng, lat),
+            locationUpdatedAt: incomingTs,
+          },
+          $inc: { locationSeq: 1 },
+        },
+        { new: true }
+      );
+
+      if (!updatedAmb) {
+        metrics.inc("staleTelemetryDropped");
+      }
 
       elapsedPoints += 1;
       const remainingPoints = Math.max(0, totalPoints - elapsedPoints);
@@ -130,12 +148,16 @@ export async function startSimulation(incidentId, io = null) {
         location: point,
         progress,
         etaSeconds,
+        seq: updatedAmb?.locationSeq ?? null,
       });
 
-      state.alertedSockets = await emitCorridorAlerts({
+      // Directional forward corridor: alerts ONLY commuters ahead on the upcoming route segment
+      state.alertedSockets = await emitForwardCorridorAlerts({
         io,
         incidentId: key,
-        centerPoint: point,
+        routePoints: currentPhase.points,
+        currentIndex: state.pointIndex,
+        lookAheadMeters: 1200,
         radiusMeters: incident.corridorRadiusMeters || env.CORRIDOR_RADIUS_METERS,
         alertType: "AMBULANCE_APPROACHING",
         message: "Ambulance approaching your lane — please clear path.",

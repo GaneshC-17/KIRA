@@ -8,6 +8,7 @@ import { toGeoJsonPoint } from "../utils/geoUtils.js";
 import { assertTransition, INCIDENT_STATES } from "./incidentFsm.js";
 import { getRoute } from "./routeService.js";
 import { notifyHospitalOnDispatch, notifyOnIncidentCreated } from "./notificationAdapter.js";
+import { metrics } from "./metricsService.js";
 
 function populateIncident(query) {
   return query
@@ -147,6 +148,7 @@ export async function acceptIncident({ incidentId, responderUser, ambulanceId })
 
     if (!locked) {
       // Lost race: immediately release the reserved ambulance atomically
+      metrics.inc("dispatchConflicts409");
       await Ambulance.findByIdAndUpdate(reservedAmbulance._id, {
         $set: { status: "AVAILABLE", activeIncidentId: null },
       });
@@ -155,6 +157,11 @@ export async function acceptIncident({ incidentId, responderUser, ambulanceId })
         "INCIDENT_ALREADY_DISPATCHED",
         "Incident has already been accepted or is no longer ACTIVE"
       );
+    }
+
+    metrics.inc("dispatchAccepted");
+    if (locked.createdAt) {
+      metrics.recordSosToDispatchMs(Date.now() - new Date(locked.createdAt).getTime());
     }
 
     await Ambulance.findByIdAndUpdate(reservedAmbulance._id, {

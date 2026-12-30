@@ -8,6 +8,7 @@ import { Hospital } from "../src/models/Hospital.js";
 import { Incident } from "../src/models/Incident.js";
 import { CommuterPresence } from "../src/models/CommuterPresence.js";
 import { NotificationLog } from "../src/models/NotificationLog.js";
+import { OutboxEvent } from "../src/models/OutboxEvent.js";
 
 let mongoServer;
 
@@ -22,6 +23,7 @@ export async function setupTestDB() {
     Incident.syncIndexes(),
     CommuterPresence.syncIndexes(),
     NotificationLog.syncIndexes(),
+    OutboxEvent.syncIndexes(),
   ]);
 }
 
@@ -33,6 +35,7 @@ export async function clearTestDB() {
     Incident.deleteMany({}),
     CommuterPresence.deleteMany({}),
     NotificationLog.deleteMany({}),
+    OutboxEvent.deleteMany({}),
   ]);
 }
 

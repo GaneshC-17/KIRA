@@ -1,6 +1,7 @@
 import { env } from "../config/env.js";
 import { CommuterPresence } from "../models/CommuterPresence.js";
 import { haversineMeters, pointToPolylineMeters, toGeoJsonPoint } from "../utils/geoUtils.js";
+import { metrics } from "./metricsService.js";
 
 /**
  * Find active commuter presences within radiusMeters of a [lng, lat] point using MongoDB $near.
@@ -108,6 +109,7 @@ export async function emitCorridorAlerts({
     });
 
     if (shouldEmit) {
+      metrics.inc("corridorAlertsEmitted");
       io?.to(commuter.socketId).emit("corridor:alert", {
         incidentId: incidentId.toString(),
         alertType,
@@ -121,6 +123,92 @@ export async function emitCorridorAlerts({
 
   for (const oldSocketId of prevMap.keys()) {
     if (!currentlyAlerted.has(oldSocketId)) {
+      metrics.inc("corridorClearsEmitted");
+      io?.to(oldSocketId).emit("corridor:clear", {
+        incidentId: incidentId.toString(),
+        message: "Corridor cleared. Thank you for making way.",
+      });
+    }
+  }
+
+  return currentlyAlerted;
+}
+
+/**
+ * Pure helper: slice the next lookAheadMeters of a route starting from currentIndex.
+ * Used for directional forward-corridor alerting (warns traffic AHEAD, not behind).
+ */
+export function sliceForwardCorridor(routePoints, currentIndex = 0, lookAheadMeters = 1200) {
+  if (!Array.isArray(routePoints) || routePoints.length === 0) return [];
+  const startIdx = Math.max(0, Math.min(currentIndex, routePoints.length - 1));
+  const slice = [routePoints[startIdx]];
+  let accumulated = 0;
+
+  for (let i = startIdx + 1; i < routePoints.length; i++) {
+    accumulated += haversineMeters(routePoints[i - 1], routePoints[i]);
+    slice.push(routePoints[i]);
+    if (accumulated >= lookAheadMeters) break;
+  }
+
+  return slice;
+}
+
+/**
+ * Directional forward-corridor alert emitter: alerts ONLY commuters within radiusMeters
+ * of the upcoming route segment ahead of the ambulance, deduplicated via previouslyAlertedSockets.
+ */
+export async function emitForwardCorridorAlerts({
+  io,
+  incidentId,
+  routePoints,
+  currentIndex,
+  lookAheadMeters = 1200,
+  radiusMeters = env.CORRIDOR_RADIUS_METERS,
+  alertType = "AMBULANCE_APPROACHING",
+  message = "Ambulance approaching your lane — please clear path.",
+  routeHint = "Move aside safely to keep the emergency corridor open.",
+  previouslyAlertedSockets = new Map(),
+}) {
+  const forwardSegment = sliceForwardCorridor(routePoints, currentIndex, lookAheadMeters);
+  if (forwardSegment.length === 0) return new Map();
+
+  const centerPoint = forwardSegment[0];
+  const prevMap = previouslyAlertedSockets instanceof Map ? previouslyAlertedSockets : new Map();
+
+  // Query DB with an expanded radius covering the forward lookahead segment, then filter tightly to polyline
+  const candidates = await findCommutersInRadius(centerPoint, lookAheadMeters + radiusMeters);
+  const { inside } = filterCommutersNearRoute(candidates, forwardSegment, radiusMeters);
+
+  const currentlyAlerted = new Map();
+
+  for (const commuter of inside) {
+    const prev = prevMap.get(commuter.socketId);
+    const shouldEmit =
+      !prev ||
+      prev.alertType !== alertType ||
+      Math.abs(prev.distanceMeters - commuter.distanceMeters) >= ALERT_DISTANCE_DELTA_METERS;
+
+    currentlyAlerted.set(commuter.socketId, {
+      distanceMeters: commuter.distanceMeters,
+      alertType,
+    });
+
+    if (shouldEmit) {
+      metrics.inc("corridorAlertsEmitted");
+      io?.to(commuter.socketId).emit("corridor:alert", {
+        incidentId: incidentId.toString(),
+        alertType,
+        message,
+        distanceMeters: commuter.distanceMeters,
+        location: centerPoint,
+        routeHint,
+      });
+    }
+  }
+
+  for (const oldSocketId of prevMap.keys()) {
+    if (!currentlyAlerted.has(oldSocketId)) {
+      metrics.inc("corridorClearsEmitted");
       io?.to(oldSocketId).emit("corridor:clear", {
         incidentId: incidentId.toString(),
         message: "Corridor cleared. Thank you for making way.",

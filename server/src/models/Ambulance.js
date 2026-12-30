@@ -24,6 +24,15 @@ const ambulanceSchema = new mongoose.Schema(
       ref: "Incident",
       default: null,
     },
+    locationSeq: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    locationUpdatedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

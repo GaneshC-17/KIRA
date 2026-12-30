@@ -4,6 +4,11 @@ import { connectDB, disconnectDB } from "./config/db.js";
 import { createApp } from "./app.js";
 import { initSocketServer } from "./sockets/socketServer.js";
 import { stopAllSimulations } from "./services/simulatorService.js";
+import { startOutboxWorker, stopOutboxWorker } from "./services/outboxWorker.js";
+import {
+  startReconciliationSweeper,
+  stopReconciliationSweeper,
+} from "./services/reconciliationService.js";
 
 async function bootstrap() {
   await connectDB();
@@ -12,6 +17,9 @@ async function bootstrap() {
   const httpServer = http.createServer(app);
   const io = initSocketServer(httpServer);
 
+  startOutboxWorker();
+  startReconciliationSweeper();
+
   httpServer.listen(env.PORT, () => {
     console.log(`KIRA server listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
   });
@@ -19,6 +27,8 @@ async function bootstrap() {
   const shutdown = async (signal) => {
     console.log(`\nReceived ${signal}. Shutting down gracefully...`);
     stopAllSimulations(io);
+    stopOutboxWorker();
+    stopReconciliationSweeper();
     httpServer.close(async () => {
       await disconnectDB();
       process.exit(0);
