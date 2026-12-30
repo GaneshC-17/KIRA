@@ -35,6 +35,15 @@ export function formatEta(seconds) {
   return `${mins}m ${secs}s`;
 }
 
+// Matches server/src/utils/gridCell.js (~165m x 165m grid squares)
+export const CELL_SIZE_DEG = 0.0015;
+
+export function coordToCellId([lng, lat]) {
+  const latIdx = Math.floor(lat / CELL_SIZE_DEG);
+  const lngIdx = Math.floor(lng / CELL_SIZE_DEG);
+  return `cell:${latIdx}_${lngIdx}`;
+}
+
 export function extractErrorMessage(err, fallback = "Something went wrong") {
   return err?.response?.data?.error?.message || err?.message || fallback;
 }

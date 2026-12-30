@@ -4,6 +4,7 @@ import { api } from "../api/endpoints.js";
 import AlertBanner from "../components/AlertBanner.jsx";
 import MapView from "../components/MapView.jsx";
 import { useGeolocation } from "../hooks/useGeolocation.js";
+import { coordToCellId } from "../utils/geo.js";
 
 export default function CommuterPage({ socket }) {
   const { location, setLocation, sourceNote } = useGeolocation();
@@ -33,11 +34,13 @@ export default function CommuterPage({ socket }) {
     };
   }, [socket, activeIncidents]);
 
-  // Broadcast commuter pin location whenever it changes or socket reconnects
+  const cellId = coordToCellId(location);
+
+  // O(cells) zero-DB-write subscription: emit ONLY when crossing into a new ~165m grid cell
   useEffect(() => {
     if (!socket) return;
-    socket.emit("commuter:location", { lng: location[0], lat: location[1] });
-  }, [socket, location]);
+    socket.emit("cell:subscribe", { cellId, lng: location[0], lat: location[1] });
+  }, [socket, cellId]);
 
   // Listen for geofenced alerts only
   useEffect(() => {
@@ -142,11 +145,14 @@ export default function CommuterPage({ socket }) {
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
-            Your pin:{" "}
+            Pin:{" "}
             <code>
               [{location[0].toFixed(4)}, {location[1].toFixed(4)}]
             </code>{" "}
-            (drag pin or click anywhere on map)
+            · Grid room:{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
+              {cellId}
+            </code>
           </span>
           <span
             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${

@@ -13,6 +13,7 @@ import authRoutes from "./routes/authRoutes.js";
 import incidentRoutes from "./routes/incidentRoutes.js";
 import hospitalRoutes from "./routes/hospitalRoutes.js";
 import commuterRoutes from "./routes/commuterRoutes.js";
+import corridorRoutes from "./routes/corridorRoutes.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 
 export function createApp() {
@@ -108,6 +109,7 @@ export function createApp() {
   app.use("/api/incidents", incidentRoutes);
   app.use("/api/hospitals", hospitalRoutes);
   app.use("/api/commuters", commuterRoutes);
+  app.use("/api/corridors", corridorRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

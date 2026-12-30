@@ -1,7 +1,133 @@
 import { env } from "../config/env.js";
 import { CommuterPresence } from "../models/CommuterPresence.js";
 import { haversineMeters, pointToPolylineMeters, toGeoJsonPoint } from "../utils/geoUtils.js";
+import { getCellsAlongPolyline, getCellsAroundPoint } from "../utils/gridCell.js";
 import { metrics } from "./metricsService.js";
+
+// In-memory index of active corridor alerts keyed by cellId (serves edge-cached GET /api/corridors/cell/:cellId)
+const activeCellAlerts = new Map();
+
+export function getCorridorStatusForCell(cellId) {
+  return activeCellAlerts.get(cellId) || null;
+}
+
+/**
+ * O(cells) fan-out: broadcast corridor:alert to grid-cell rooms covering the forward corridor,
+ * rather than querying/looping over every individual user socket.
+ * Whether 10 or 1,000,000 people occupy those cells, work stays strictly O(cells).
+ */
+export function emitForwardCellAlerts({
+  io,
+  incidentId,
+  routePoints,
+  currentIndex = 0,
+  lookAheadMeters = 1200,
+  radiusMeters = env.CORRIDOR_RADIUS_METERS,
+  alertType = "AMBULANCE_APPROACHING",
+  message = "Ambulance approaching your lane — please clear path.",
+  routeHint = "Move aside safely to keep the emergency corridor open.",
+  previouslyAlertedCells = new Set(),
+}) {
+  const forwardSegment = sliceForwardCorridor(routePoints, currentIndex, lookAheadMeters);
+  if (forwardSegment.length === 0) return new Set();
+
+  const targetCells = getCellsAlongPolyline(forwardSegment, radiusMeters);
+  const centerPoint = forwardSegment[0];
+  const nextCells = new Set(targetCells);
+  const idStr = incidentId.toString();
+
+  for (const cellId of nextCells) {
+    const payload = {
+      incidentId: idStr,
+      cellId,
+      alertType,
+      message,
+      distanceMeters: Math.min(radiusMeters, lookAheadMeters),
+      location: centerPoint,
+      routeHint,
+      updatedAt: new Date().toISOString(),
+    };
+    activeCellAlerts.set(cellId, payload);
+
+    // Only emit when a cell newly enters the active forward corridor
+    if (!previouslyAlertedCells.has(cellId)) {
+      metrics.inc("corridorAlertsEmitted");
+      io?.to(cellId).emit("corridor:alert", payload);
+    }
+  }
+
+  // Clear cells the ambulance has already passed
+  for (const oldCellId of previouslyAlertedCells) {
+    if (!nextCells.has(oldCellId)) {
+      const current = activeCellAlerts.get(oldCellId);
+      if (current?.incidentId === idStr) {
+        activeCellAlerts.delete(oldCellId);
+      }
+      metrics.inc("corridorClearsEmitted");
+      io?.to(oldCellId).emit("corridor:clear", {
+        incidentId: idStr,
+        cellId: oldCellId,
+        message: "Corridor cleared. Thank you for making way.",
+      });
+    }
+  }
+
+  return nextCells;
+}
+
+/**
+ * Emit an initial ACCIDENT_NEARBY alert to the O(cells) grid covering a point.
+ */
+export function emitPointCellAlerts({
+  io,
+  incidentId,
+  centerPoint,
+  radiusMeters = env.CORRIDOR_RADIUS_METERS,
+  alertType = "ACCIDENT_NEARBY",
+  message = "Accident reported ahead — please slow down or take an alternate route.",
+  routeHint = "Keep left lane clear for incoming emergency responders.",
+}) {
+  const cells = getCellsAroundPoint(centerPoint, radiusMeters);
+  const idStr = incidentId.toString();
+
+  for (const cellId of cells) {
+    const payload = {
+      incidentId: idStr,
+      cellId,
+      alertType,
+      message,
+      distanceMeters: radiusMeters,
+      location: centerPoint,
+      routeHint,
+      updatedAt: new Date().toISOString(),
+    };
+    activeCellAlerts.set(cellId, payload);
+    metrics.inc("corridorAlertsEmitted");
+    io?.to(cellId).emit("corridor:alert", payload);
+  }
+
+  return new Set(cells);
+}
+
+/**
+ * Clear all grid-cell alerts owned by a given incident.
+ */
+export function clearIncidentCells(incidentId, io = null, cellSet = null) {
+  const idStr = incidentId.toString();
+  const candidates = cellSet ? Array.from(cellSet) : Array.from(activeCellAlerts.keys());
+
+  for (const cellId of candidates) {
+    const entry = activeCellAlerts.get(cellId);
+    if (entry && entry.incidentId !== idStr) continue;
+    activeCellAlerts.delete(cellId);
+    metrics.inc("corridorClearsEmitted");
+    io?.to(cellId).emit("corridor:clear", {
+      incidentId: idStr,
+      cellId,
+      message: "Corridor cleared. Thank you for making way.",
+    });
+  }
+}
 
 /**
  * Find active commuter presences within radiusMeters of a [lng, lat] point using MongoDB $near.

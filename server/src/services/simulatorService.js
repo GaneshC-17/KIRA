@@ -3,21 +3,12 @@ import { Ambulance } from "../models/Ambulance.js";
 import { Incident } from "../models/Incident.js";
 import { AppError } from "../utils/AppError.js";
 import { toGeoJsonPoint } from "../utils/geoUtils.js";
-import { emitForwardCorridorAlerts } from "./corridorService.js";
+import { clearIncidentCells, emitForwardCellAlerts } from "./corridorService.js";
 import { transitionIncidentStatus } from "./dispatchService.js";
 import { INCIDENT_STATES, isTerminalStatus } from "./incidentFsm.js";
 import { metrics } from "./metricsService.js";
 
 const activeSimulations = new Map();
-
-function clearAlertedSockets(io, incidentId, alertedSockets) {
-  for (const socketId of alertedSockets.keys()) {
-    io?.to(socketId).emit("corridor:clear", {
-      incidentId: incidentId.toString(),
-      message: "Corridor cleared. Thank you for making way.",
-    });
-  }
-}
 
 export function stopSimulation(incidentId, io = null) {
   const key = incidentId.toString();
@@ -27,7 +18,7 @@ export function stopSimulation(incidentId, io = null) {
   }
 
   clearInterval(entry.timer);
-  clearAlertedSockets(io, key, entry.alertedSockets);
+  clearIncidentCells(key, io, entry.alertedCells);
   activeSimulations.delete(key);
   return { running: false, stopped: true };
 }
@@ -92,7 +83,7 @@ export async function startSimulation(incidentId, io = null) {
 
   const state = {
     timer: null,
-    alertedSockets: new Map(),
+    alertedCells: new Set(),
     phaseIndex: 0,
     pointIndex: 0,
     isTicking: false,
@@ -151,8 +142,8 @@ export async function startSimulation(incidentId, io = null) {
         seq: updatedAmb?.locationSeq ?? null,
       });
 
-      // Directional forward corridor: alerts ONLY commuters ahead on the upcoming route segment
-      state.alertedSockets = await emitForwardCorridorAlerts({
+      // O(cells) forward corridor: emits ONLY once per ~165m grid square ahead of the ambulance
+      state.alertedCells = emitForwardCellAlerts({
         io,
         incidentId: key,
         routePoints: currentPhase.points,
@@ -162,7 +153,7 @@ export async function startSimulation(incidentId, io = null) {
         alertType: "AMBULANCE_APPROACHING",
         message: "Ambulance approaching your lane — please clear path.",
         routeHint: "Move aside safely to keep the emergency corridor open.",
-        previouslyAlertedSockets: state.alertedSockets,
+        previouslyAlertedCells: state.alertedCells,
       });
 
       state.pointIndex += 1;

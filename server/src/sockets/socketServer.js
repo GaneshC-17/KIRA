@@ -4,6 +4,7 @@ import { env } from "../config/env.js";
 import { COOKIE_NAME } from "../middleware/auth.js";
 import { CommuterPresence } from "../models/CommuterPresence.js";
 import { isValidLngLat, toGeoJsonPoint } from "../utils/geoUtils.js";
+import { coordToCellId, isValidCellId } from "../utils/gridCell.js";
 
 let ioInstance = null;
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
@@ -53,11 +54,38 @@ export function initSocketServer(httpServer) {
       socket.join("responders");
     }
 
+    const joinCellRoom = (nextCellId) => {
+      if (!isValidCellId(nextCellId)) return;
+      const prevCellId = socket.data.cellId;
+      if (prevCellId === nextCellId) return;
+      if (prevCellId) {
+        socket.leave(prevCellId);
+      }
+      socket.join(nextCellId);
+      socket.data.cellId = nextCellId;
+    };
+
+    // O(cells) zero-DB-write subscription: client joins its ~165m grid square room
+    socket.on("cell:subscribe", (payload) => {
+      if (payload?.cellId && isValidCellId(payload.cellId)) {
+        joinCellRoom(payload.cellId);
+        return;
+      }
+      const lng = Number(payload?.lng);
+      const lat = Number(payload?.lat);
+      if (isValidLngLat([lng, lat])) {
+        joinCellRoom(coordToCellId([lng, lat]));
+      }
+    });
+
     socket.on("commuter:location", async (payload) => {
       try {
         const lng = Number(payload?.lng);
         const lat = Number(payload?.lat);
         if (!isValidLngLat([lng, lat])) return;
+
+        // Always keep socket subscribed to its O(cells) grid room
+        joinCellRoom(coordToCellId([lng, lat]));
 
         await CommuterPresence.findOneAndUpdate(
           { socketId: socket.id },

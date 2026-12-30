@@ -13,7 +13,7 @@ import {
   transitionIncidentStatus,
 } from "../services/dispatchService.js";
 import { INCIDENT_STATES, isTerminalStatus } from "../services/incidentFsm.js";
-import { emitCorridorAlerts } from "../services/corridorService.js";
+import { clearIncidentCells, emitPointCellAlerts } from "../services/corridorService.js";
 import { dispatchNotification } from "../services/notificationAdapter.js";
 import { startSimulation, stopSimulation } from "../services/simulatorService.js";
 import { getIO } from "../sockets/socketServer.js";
@@ -120,7 +120,7 @@ export const createIncidentHandler = asyncHandler(async (req, res) => {
     io?.to("responders").emit("incident:created", { incident: serializeIncident(incident) });
     io?.emit("incident:created", { incident: safeIncident });
 
-    const alertedSockets = await emitCorridorAlerts({
+    const alertedCells = emitPointCellAlerts({
       io,
       incidentId: incident._id,
       centerPoint: incident.location.coordinates,
@@ -133,9 +133,9 @@ export const createIncidentHandler = asyncHandler(async (req, res) => {
     await dispatchNotification({
       incidentId: incident._id,
       channel: "COMMUTER_PUSH",
-      recipient: `geofence:${alertedSockets.size}_commuters`,
+      recipient: `geohash:${alertedCells.size}_cells`,
       payload: {
-        alertedCount: alertedSockets.size,
+        alertedCellCount: alertedCells.size,
         radiusMeters: incident.corridorRadiusMeters,
         alertType: "ACCIDENT_NEARBY",
       },
@@ -223,6 +223,7 @@ export const updateIncidentStatusHandler = asyncHandler(async (req, res) => {
   // Stop simulator on terminal states AND when an incident is released back to ACTIVE
   if (isTerminalStatus(incident.status) || incident.status === INCIDENT_STATES.ACTIVE) {
     stopSimulation(incident._id, io);
+    clearIncidentCells(incident._id, io);
   }
   broadcastIncidentUpdate(io, incident);
 
