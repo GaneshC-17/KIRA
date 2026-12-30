@@ -49,7 +49,9 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, ambulance, setAmbulance, loading, login, register, logout, refresh: hydrate }}>
+    <AuthContext.Provider
+      value={{ user, ambulance, setAmbulance, loading, login, register, logout, refresh: hydrate }}
+    >
       {children}
     </AuthContext.Provider>
   );

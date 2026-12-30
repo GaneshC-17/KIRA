@@ -14,7 +14,10 @@ export default function NotificationLogTable({ logs = [] }) {
       </div>
       <div className="divide-y divide-slate-100">
         {logs.map((log, idx) => (
-          <div key={log._id || idx} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+          <div
+            key={log._id || idx}
+            className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+          >
             <div className="min-w-0">
               <div className="font-semibold text-slate-800">{log.channel}</div>
               <div className="truncate text-[11px] text-slate-500">{log.recipient}</div>
@@ -33,7 +36,8 @@ export default function NotificationLogTable({ logs = [] }) {
         ))}
       </div>
       <div className="border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] text-slate-500">
-        External SMS / 112 CAD dispatches run in <strong>SIMULATED</strong> adapter mode for safe local demos.
+        External SMS / 112 CAD dispatches run in <strong>SIMULATED</strong> adapter mode for safe
+        local demos.
       </div>
     </div>
   );

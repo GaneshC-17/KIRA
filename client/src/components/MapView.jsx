@@ -1,6 +1,15 @@
 import { useEffect, useMemo } from "react";
 import L from "leaflet";
-import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import {
+  Circle,
+  MapContainer,
+  Marker,
+  Polyline,
+  Popup,
+  TileLayer,
+  useMap,
+  useMapEvents,
+} from "react-leaflet";
 import { DEFAULT_CENTER_GEOJSON, toGeoJson, toLeaflet } from "../utils/geo.js";
 
 function createBadgeIcon(label, bgColor, extraClass = "") {
@@ -64,7 +73,9 @@ export default function MapView({
   );
 
   return (
-    <div className={`w-full overflow-hidden rounded-xl border border-slate-200 shadow-sm ${heightClass}`}>
+    <div
+      className={`w-full overflow-hidden rounded-xl border border-slate-200 shadow-sm ${heightClass}`}
+    >
       <MapContainer
         center={toLeaflet(center)}
         zoom={zoom}
@@ -101,10 +112,7 @@ export default function MapView({
         )}
 
         {hospitalLatLngs.length >= 2 && (
-          <Polyline
-            positions={hospitalLatLngs}
-            pathOptions={{ color: "#059669", weight: 5 }}
-          />
+          <Polyline positions={hospitalLatLngs} pathOptions={{ color: "#059669", weight: 5 }} />
         )}
 
         {hospitals.map((h) => (

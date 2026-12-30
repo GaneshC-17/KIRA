@@ -36,7 +36,10 @@ export default function DispatchPage({ socket }) {
         setSelectedId((prev) => prev || incData.incidents[0]._id);
       }
     } catch (err) {
-      setFeedback({ type: "error", message: extractErrorMessage(err, "Failed to load dispatch board") });
+      setFeedback({
+        type: "error",
+        message: extractErrorMessage(err, "Failed to load dispatch board"),
+      });
     } finally {
       setLoading(false);
     }
@@ -137,7 +140,10 @@ export default function DispatchPage({ socket }) {
         message: action === "start" ? "Ambulance simulation running…" : "Simulation paused.",
       });
     } catch (err) {
-      setFeedback({ type: "error", message: extractErrorMessage(err, "Simulation command failed") });
+      setFeedback({
+        type: "error",
+        message: extractErrorMessage(err, "Simulation command failed"),
+      });
     }
   };
 
@@ -213,7 +219,8 @@ export default function DispatchPage({ socket }) {
               <AmbulanceIcon className="mx-auto mb-2 h-8 w-8 text-slate-300" />
               <div className="text-sm font-semibold text-slate-700">No Active Incidents</div>
               <p className="mt-1 text-xs text-slate-500">
-                Open <strong>/sos</strong> in another tab and trigger an SOS alert to watch it arrive here live.
+                Open <strong>/sos</strong> in another tab and trigger an SOS alert to watch it
+                arrive here live.
               </p>
             </div>
           ) : (
@@ -227,7 +234,9 @@ export default function DispatchPage({ socket }) {
                   key={inc._id}
                   onClick={() => setSelectedId(inc._id)}
                   className={`cursor-pointer rounded-xl border bg-white p-4 shadow-sm transition ${
-                    isSelected ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200 hover:border-slate-300"
+                    isSelected
+                      ? "border-slate-900 ring-1 ring-slate-900"
+                      : "border-slate-200 hover:border-slate-300"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -338,11 +347,21 @@ export default function DispatchPage({ socket }) {
             }
           />
           <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-slate-500">
-            <span><strong className="text-red-600">!</strong> Active Incident</span>
-            <span><strong className="text-emerald-600">A</strong> Ambulance</span>
-            <span><strong className="text-blue-600">H</strong> Hospital</span>
-            <span><strong className="text-amber-600">- -</strong> Route to Scene</span>
-            <span><strong className="text-emerald-600">—</strong> Green Corridor to Hospital</span>
+            <span>
+              <strong className="text-red-600">!</strong> Active Incident
+            </span>
+            <span>
+              <strong className="text-emerald-600">A</strong> Ambulance
+            </span>
+            <span>
+              <strong className="text-blue-600">H</strong> Hospital
+            </span>
+            <span>
+              <strong className="text-amber-600">- -</strong> Route to Scene
+            </span>
+            <span>
+              <strong className="text-emerald-600">—</strong> Green Corridor to Hospital
+            </span>
           </div>
         </div>
       </div>

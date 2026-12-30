@@ -22,7 +22,18 @@ export default function Navbar({ connected }) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
-        <Link to={user ? (user.role === "responder" ? "/dispatch" : user.role === "commuter" ? "/commuter" : "/sos") : "/login"} className="flex items-center gap-2">
+        <Link
+          to={
+            user
+              ? user.role === "responder"
+                ? "/dispatch"
+                : user.role === "commuter"
+                  ? "/commuter"
+                  : "/sos"
+              : "/login"
+          }
+          className="flex items-center gap-2"
+        >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-600 text-white font-bold shadow-sm">
             K
           </span>

@@ -110,7 +110,11 @@ export default function SosPage({ socket }) {
     if (!incident) return;
     setError("");
     try {
-      const data = await api.updateIncidentStatus(incident._id, "CANCELLED", "Cancelled by reporter");
+      const data = await api.updateIncidentStatus(
+        incident._id,
+        "CANCELLED",
+        "Cancelled by reporter"
+      );
       setIncident(data.incident);
     } catch (err) {
       setError(extractErrorMessage(err, "Unable to cancel incident"));
@@ -215,7 +219,9 @@ export default function SosPage({ socket }) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Optional Notes</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Optional Notes
+                  </label>
                   <input
                     type="text"
                     maxLength={500}
@@ -231,7 +237,11 @@ export default function SosPage({ socket }) {
 
           <div>
             <div className="mb-2 text-xs font-medium text-slate-600">
-              Drag pin or click map to set exact accident coordinates (<code>[{location[0].toFixed(4)}, {location[1].toFixed(4)}]</code>)
+              Drag pin or click map to set exact accident coordinates (
+              <code>
+                [{location[0].toFixed(4)}, {location[1].toFixed(4)}]
+              </code>
+              )
             </div>
             <MapView
               center={location}
@@ -272,7 +282,11 @@ export default function SosPage({ socket }) {
                   onClick={copyTrackingLink}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
-                  {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
                   {copied ? "Copied!" : "Copy Family Track Link"}
                 </button>
                 {(incident.status === "ACTIVE" || incident.status === "DISPATCHED") && (

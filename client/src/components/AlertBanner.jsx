@@ -21,7 +21,8 @@ export default function AlertBanner({ alert, clearedMessage }) {
         <div>
           <h3 className="text-sm font-semibold">All Clear</h3>
           <p className="text-xs text-emerald-700">
-            No active emergency corridors near your pin. Drag your pin closer to an active incident to test geofenced alerts.
+            No active emergency corridors near your pin. Drag your pin closer to an active incident
+            to test geofenced alerts.
           </p>
         </div>
       </div>
@@ -60,7 +61,9 @@ export default function AlertBanner({ alert, clearedMessage }) {
           {alert.message}
         </p>
         {alert.routeHint && (
-          <p className={`mt-1 text-[11px] font-medium ${isAmbulance ? "text-white/90" : "text-amber-800"}`}>
+          <p
+            className={`mt-1 text-[11px] font-medium ${isAmbulance ? "text-white/90" : "text-amber-800"}`}
+          >
             {alert.routeHint}
           </p>
         )}

@@ -75,7 +75,10 @@ export default function FamilyTrackPage({ socket }) {
       <div className="mx-auto max-w-md px-4 py-16 text-center">
         <h1 className="text-lg font-bold text-slate-900">Tracking Link Unavailable</h1>
         <p className="mt-2 text-xs text-slate-500">{error || "Invalid token"}</p>
-        <Link to="/login" className="mt-4 inline-block text-xs font-semibold text-blue-600 hover:underline">
+        <Link
+          to="/login"
+          className="mt-4 inline-block text-xs font-semibold text-blue-600 hover:underline"
+        >
           Go to KIRA Sign In
         </Link>
       </div>
