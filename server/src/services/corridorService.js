@@ -62,9 +62,13 @@ export function filterCommutersNearRoute(commuters, routePoints, radiusMeters) {
   return { inside, outside };
 }
 
+const ALERT_DISTANCE_DELTA_METERS = 100;
+
 /**
  * Emit geofenced corridor alerts ONLY to commuter sockets inside radiusMeters,
- * and emit corridor:clear to sockets that exited the corridor.
+ * deduplicating repeat ticks unless the driver newly entered, alertType changed,
+ * or distance shifted by >= ALERT_DISTANCE_DELTA_METERS.
+ * Emits corridor:clear immediately when a socket exits the corridor.
  */
 export async function emitCorridorAlerts({
   io,
@@ -74,26 +78,48 @@ export async function emitCorridorAlerts({
   alertType,
   message,
   routeHint = "Consider an alternate route or clear the lane.",
-  previouslyAlertedSockets = new Set(),
+  previouslyAlertedSockets = new Map(),
 }) {
+  const prevMap =
+    previouslyAlertedSockets instanceof Map
+      ? previouslyAlertedSockets
+      : new Map(
+          Array.from(previouslyAlertedSockets, (sid) => [
+            sid,
+            { distanceMeters: Infinity, alertType: null },
+          ])
+        );
+
   const nearby = await findCommutersInRadius(centerPoint, radiusMeters);
   const { inside } = filterCommutersNearPoint(nearby, centerPoint, radiusMeters);
 
-  const currentlyAlerted = new Set();
+  const currentlyAlerted = new Map();
 
   for (const commuter of inside) {
-    currentlyAlerted.add(commuter.socketId);
-    io?.to(commuter.socketId).emit("corridor:alert", {
-      incidentId: incidentId.toString(),
-      alertType,
-      message,
+    const prev = prevMap.get(commuter.socketId);
+    const shouldEmit =
+      !prev ||
+      prev.alertType !== alertType ||
+      Math.abs(prev.distanceMeters - commuter.distanceMeters) >= ALERT_DISTANCE_DELTA_METERS;
+
+    currentlyAlerted.set(commuter.socketId, {
       distanceMeters: commuter.distanceMeters,
-      location: centerPoint,
-      routeHint,
+      alertType,
     });
+
+    if (shouldEmit) {
+      io?.to(commuter.socketId).emit("corridor:alert", {
+        incidentId: incidentId.toString(),
+        alertType,
+        message,
+        distanceMeters: commuter.distanceMeters,
+        location: centerPoint,
+        routeHint,
+      });
+    }
   }
 
-  for (const oldSocketId of previouslyAlertedSockets) {
+  for (const oldSocketId of prevMap.keys()) {
     if (!currentlyAlerted.has(oldSocketId)) {
       io?.to(oldSocketId).emit("corridor:clear", {
         incidentId: incidentId.toString(),

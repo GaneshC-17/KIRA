@@ -8,6 +8,8 @@ import { latSchema, lngSchema, objectIdSchema } from "../middleware/validate.js"
 import {
   acceptIncident,
   createIncident,
+  serializeIncident,
+  serializePublicIncident,
   transitionIncidentStatus,
 } from "../services/dispatchService.js";
 import { INCIDENT_STATES, isTerminalStatus } from "../services/incidentFsm.js";
@@ -23,6 +25,19 @@ const ACTIVE_STATUSES = [
   INCIDENT_STATES.PATIENT_PICKED_UP,
   INCIDENT_STATES.EN_ROUTE_TO_HOSPITAL,
 ];
+
+function assertCanReadIncident(incident, user) {
+  if (user.role === "responder") return;
+  if (incident.reportedBy?.toString() === user._id.toString()) return;
+  throw new AppError(403, "FORBIDDEN", "You do not have permission to view this incident");
+}
+
+function broadcastIncidentUpdate(io, incident) {
+  const safeIncident = serializePublicIncident(incident);
+  io?.to("responders").emit("incident:updated", { incident: serializeIncident(incident) });
+  io?.to(`incident:${incident._id}`).emit("incident:updated", { incident: safeIncident });
+  io?.emit("incident:updated", { incident: safeIncident });
+}
 
 export const createIncidentSchema = z.object({
   body: z.object({
@@ -101,7 +116,9 @@ export const createIncidentHandler = asyncHandler(async (req, res) => {
 
   if (!replayed) {
     const io = getIO();
-    io?.emit("incident:created", { incident });
+    const safeIncident = serializePublicIncident(incident);
+    io?.to("responders").emit("incident:created", { incident: serializeIncident(incident) });
+    io?.emit("incident:created", { incident: safeIncident });
 
     const alertedSockets = await emitCorridorAlerts({
       io,
@@ -127,7 +144,7 @@ export const createIncidentHandler = asyncHandler(async (req, res) => {
 
   res.status(replayed ? 200 : 201).json({
     success: true,
-    data: { incident, replayed },
+    data: { incident: serializeIncident(incident), replayed },
   });
 });
 
@@ -158,7 +175,7 @@ export const listActiveIncidentsHandler = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data: { incidents },
+    data: { incidents: incidents.map(serializePublicIncident) },
   });
 });
 
@@ -171,9 +188,11 @@ export const getIncidentByIdHandler = asyncHandler(async (req, res) => {
     throw new AppError(404, "INCIDENT_NOT_FOUND", "Incident not found");
   }
 
+  assertCanReadIncident(incident, req.user);
+
   res.status(200).json({
     success: true,
-    data: { incident },
+    data: { incident: serializeIncident(incident) },
   });
 });
 
@@ -184,13 +203,11 @@ export const acceptIncidentHandler = asyncHandler(async (req, res) => {
     ambulanceId: req.body?.ambulanceId,
   });
 
-  const io = getIO();
-  io?.to(`incident:${incident._id}`).emit("incident:updated", { incident });
-  io?.emit("incident:updated", { incident });
+  broadcastIncidentUpdate(getIO(), incident);
 
   res.status(200).json({
     success: true,
-    data: { incident },
+    data: { incident: serializeIncident(incident) },
   });
 });
 
@@ -203,15 +220,15 @@ export const updateIncidentStatusHandler = asyncHandler(async (req, res) => {
   });
 
   const io = getIO();
-  if (isTerminalStatus(incident.status)) {
+  // Stop simulator on terminal states AND when an incident is released back to ACTIVE
+  if (isTerminalStatus(incident.status) || incident.status === INCIDENT_STATES.ACTIVE) {
     stopSimulation(incident._id, io);
   }
-  io?.to(`incident:${incident._id}`).emit("incident:updated", { incident });
-  io?.emit("incident:updated", { incident });
+  broadcastIncidentUpdate(io, incident);
 
   res.status(200).json({
     success: true,
-    data: { incident },
+    data: { incident: serializeIncident(incident) },
   });
 });
 
@@ -270,10 +287,12 @@ export const trackIncidentByTokenHandler = asyncHandler(async (req, res) => {
 });
 
 export const getIncidentNotificationsHandler = asyncHandler(async (req, res) => {
-  const exists = await Incident.exists({ _id: req.params.id });
-  if (!exists) {
+  const incident = await Incident.findById(req.params.id).select("reportedBy");
+  if (!incident) {
     throw new AppError(404, "INCIDENT_NOT_FOUND", "Incident not found");
   }
+
+  assertCanReadIncident(incident, req.user);
 
   const notifications = await NotificationLog.find({ incidentId: req.params.id })
     .sort({ createdAt: -1 })

@@ -1,12 +1,27 @@
+import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import { env } from "../config/env.js";
+import { COOKIE_NAME } from "../middleware/auth.js";
 import { CommuterPresence } from "../models/CommuterPresence.js";
 import { isValidLngLat, toGeoJsonPoint } from "../utils/geoUtils.js";
 
 let ioInstance = null;
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 
 export function getIO() {
   return ioInstance;
+}
+
+function parseCookieHeader(header = "") {
+  const result = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    result[key] = decodeURIComponent(val);
+  }
+  return result;
 }
 
 export function initSocketServer(httpServer) {
@@ -17,7 +32,27 @@ export function initSocketServer(httpServer) {
     },
   });
 
+  // Optional handshake auth: attaches user identity & joins responders room if valid cookie exists
+  io.use((socket, next) => {
+    try {
+      const cookies = parseCookieHeader(socket.handshake.headers?.cookie || "");
+      const token = cookies[COOKIE_NAME];
+      if (token) {
+        const payload = jwt.verify(token, env.JWT_SECRET);
+        socket.data.user = { id: payload.sub, role: payload.role };
+      }
+    } catch {
+      // Public tracking links remain accessible without auth
+      socket.data.user = null;
+    }
+    next();
+  });
+
   io.on("connection", (socket) => {
+    if (socket.data.user?.role === "responder") {
+      socket.join("responders");
+    }
+
     socket.on("commuter:location", async (payload) => {
       try {
         const lng = Number(payload?.lng);
@@ -28,6 +63,7 @@ export function initSocketServer(httpServer) {
           { socketId: socket.id },
           {
             $set: {
+              userId: socket.data.user?.id || null,
               location: toGeoJsonPoint(lng, lat),
               updatedAt: new Date(),
             },
@@ -43,14 +79,14 @@ export function initSocketServer(httpServer) {
 
     socket.on("incident:subscribe", (payload) => {
       const incidentId = payload?.incidentId;
-      if (typeof incidentId === "string" && incidentId.length > 0) {
+      if (typeof incidentId === "string" && OBJECT_ID_RE.test(incidentId)) {
         socket.join(`incident:${incidentId}`);
       }
     });
 
     socket.on("incident:unsubscribe", (payload) => {
       const incidentId = payload?.incidentId;
-      if (typeof incidentId === "string" && incidentId.length > 0) {
+      if (typeof incidentId === "string" && OBJECT_ID_RE.test(incidentId)) {
         socket.leave(`incident:${incidentId}`);
       }
     });

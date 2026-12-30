@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { connectDB, disconnectDB } from "../src/config/db.js";
@@ -47,6 +48,26 @@ export async function createAuthAgent(
   { name, email, role = "victim", password = "TestPassword@123", emergencyContacts = [] }
 ) {
   const agent = request.agent(app);
+
+  // Responders cannot self-register publicly — provision directly like an admin/seed
+  if (role === "responder") {
+    const passwordHash = await bcrypt.hash(password, 10);
+    await User.create({
+      name,
+      email: email.toLowerCase(),
+      passwordHash,
+      role: "responder",
+      emergencyContacts,
+    });
+    const loginRes = await agent.post("/api/auth/login").send({ email, password });
+    if (loginRes.status !== 200) {
+      throw new Error(
+        `Failed to login responder agent (${email}): ${loginRes.status} ${JSON.stringify(loginRes.body)}`
+      );
+    }
+    return { agent, user: loginRes.body.data.user };
+  }
+
   const res = await agent.post("/api/auth/register").send({
     name,
     email,

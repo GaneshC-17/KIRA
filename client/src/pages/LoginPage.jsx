@@ -5,9 +5,27 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { extractErrorMessage } from "../utils/geo.js";
 
 const DEMO_ACCOUNTS = [
-  { label: "Victim", email: "victim@demo.com", role: "victim", icon: ShieldAlert, color: "border-red-200 bg-red-50 text-red-700 hover:bg-red-100" },
-  { label: "Responder", email: "responder1@demo.com", role: "responder", icon: Activity, color: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" },
-  { label: "Commuter", email: "commuter@demo.com", role: "commuter", icon: Navigation, color: "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100" },
+  {
+    label: "Victim",
+    email: "victim@demo.com",
+    role: "victim",
+    icon: ShieldAlert,
+    color: "border-red-200 bg-red-50 text-red-700 hover:bg-red-100",
+  },
+  {
+    label: "Responder",
+    email: "responder1@demo.com",
+    role: "responder",
+    icon: Activity,
+    color: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+  },
+  {
+    label: "Commuter",
+    email: "commuter@demo.com",
+    role: "commuter",
+    icon: Navigation,
+    color: "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100",
+  },
 ];
 
 function roleHome(role) {
@@ -65,7 +83,9 @@ export default function LoginPage() {
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600 text-xl font-extrabold text-white shadow">
             K
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">KIRA Emergency Platform</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            KIRA Emergency Platform
+          </h1>
           <p className="mt-1 text-xs text-slate-500">
             Real-time SOS dispatch, atomic locking &amp; geofenced ambulance corridors
           </p>
@@ -153,9 +173,11 @@ export default function LoginPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
               >
                 <option value="victim">Victim / SOS User</option>
-                <option value="responder">Ambulance Responder</option>
                 <option value="commuter">Commuter</option>
               </select>
+              <p className="mt-1 text-[10px] text-slate-400">
+                Responder accounts are admin-provisioned — use the Responder demo button below.
+              </p>
             </div>
           )}
 

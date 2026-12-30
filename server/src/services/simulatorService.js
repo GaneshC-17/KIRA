@@ -10,7 +10,7 @@ import { INCIDENT_STATES, isTerminalStatus } from "./incidentFsm.js";
 const activeSimulations = new Map();
 
 function clearAlertedSockets(io, incidentId, alertedSockets) {
-  for (const socketId of alertedSockets) {
+  for (const socketId of alertedSockets.keys()) {
     io?.to(socketId).emit("corridor:clear", {
       incidentId: incidentId.toString(),
       message: "Corridor cleared. Thank you for making way.",
@@ -91,7 +91,7 @@ export async function startSimulation(incidentId, io = null) {
 
   const state = {
     timer: null,
-    alertedSockets: new Set(),
+    alertedSockets: new Map(),
     phaseIndex: 0,
     pointIndex: 0,
     isTicking: false,

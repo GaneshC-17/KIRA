@@ -15,6 +15,20 @@ function populateIncident(query) {
     .populate("targetHospitalId", "name address availableBeds emergencyPhone location");
 }
 
+export function serializeIncident(incidentDoc) {
+  const obj = incidentDoc.toObject ? incidentDoc.toObject() : { ...incidentDoc };
+  delete obj.idempotencyKey;
+  delete obj.__v;
+  return obj;
+}
+
+export function serializePublicIncident(incidentDoc) {
+  const obj = serializeIncident(incidentDoc);
+  delete obj.reportedBy;
+  delete obj.notes;
+  return obj;
+}
+
 export async function findNearestHospitals([lng, lat], limit = 3) {
   return Hospital.find({
     location: {
@@ -106,20 +120,8 @@ export async function acceptIncident({ incidentId, responderUser, ambulanceId })
   }
 
   try {
-    const incidentCoords = existingIncident.location.coordinates;
-    const ambulanceCoords = reservedAmbulance.location.coordinates;
-
-    const nearestHospitals = await findNearestHospitals(incidentCoords, 1);
-    const nearestHospital = nearestHospitals[0] || null;
-
-    const [sceneRoute, hospitalRoute] = await Promise.all([
-      getRoute(ambulanceCoords, incidentCoords),
-      nearestHospital
-        ? getRoute(incidentCoords, nearestHospital.location.coordinates)
-        : Promise.resolve({ points: [], durationSeconds: 0 }),
-    ]);
-
-    // Single atomic conditional lock prevents double dispatch under concurrency
+    // 1. Acquire atomic incident lock BEFORE any external OSRM HTTP call
+    //    so losing responders fail immediately (~5ms) without blocking an ambulance.
     const locked = await Incident.findOneAndUpdate(
       {
         _id: incidentId,
@@ -130,10 +132,6 @@ export async function acceptIncident({ incidentId, responderUser, ambulanceId })
         $set: {
           status: INCIDENT_STATES.DISPATCHED,
           assignedAmbulanceId: reservedAmbulance._id,
-          targetHospitalId: nearestHospital?._id || null,
-          routeToScene: sceneRoute.points,
-          routeToHospital: hospitalRoute.points,
-          etaSeconds: sceneRoute.durationSeconds,
         },
         $push: {
           timeline: {
@@ -148,7 +146,7 @@ export async function acceptIncident({ incidentId, responderUser, ambulanceId })
     );
 
     if (!locked) {
-      // Lost race: release the reserved ambulance atomically
+      // Lost race: immediately release the reserved ambulance atomically
       await Ambulance.findByIdAndUpdate(reservedAmbulance._id, {
         $set: { status: "AVAILABLE", activeIncidentId: null },
       });
@@ -163,9 +161,36 @@ export async function acceptIncident({ incidentId, responderUser, ambulanceId })
       $set: { activeIncidentId: locked._id },
     });
 
-    await notifyHospitalOnDispatch(locked, nearestHospital, reservedAmbulance);
+    // 2. Compute nearest hospital & driving routes AFTER lock is won
+    const incidentCoords = locked.location.coordinates;
+    const ambulanceCoords = reservedAmbulance.location.coordinates;
 
-    return populateIncident(Incident.findById(locked._id));
+    const nearestHospitals = await findNearestHospitals(incidentCoords, 1);
+    const nearestHospital = nearestHospitals[0] || null;
+
+    const [sceneRoute, hospitalRoute] = await Promise.all([
+      getRoute(ambulanceCoords, incidentCoords),
+      nearestHospital
+        ? getRoute(incidentCoords, nearestHospital.location.coordinates)
+        : Promise.resolve({ points: [], durationSeconds: 0 }),
+    ]);
+
+    const updated = await Incident.findByIdAndUpdate(
+      locked._id,
+      {
+        $set: {
+          targetHospitalId: nearestHospital?._id || null,
+          routeToScene: sceneRoute.points,
+          routeToHospital: hospitalRoute.points,
+          etaSeconds: sceneRoute.durationSeconds,
+        },
+      },
+      { new: true }
+    );
+
+    await notifyHospitalOnDispatch(updated, nearestHospital, reservedAmbulance);
+
+    return populateIncident(Incident.findById(updated._id));
   } catch (err) {
     // Ensure ambulance is freed if any unexpected error happens before lock completion
     const currentAmb = await Ambulance.findById(reservedAmbulance._id);

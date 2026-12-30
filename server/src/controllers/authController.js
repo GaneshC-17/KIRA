@@ -17,7 +17,8 @@ export const registerSchema = z.object({
     name: z.string().trim().min(2).max(80),
     email: z.string().trim().email().toLowerCase(),
     password: z.string().min(8).max(128),
-    role: z.enum(["victim", "responder", "commuter"]).default("victim"),
+    // Public self-registration is restricted to victim/commuter; responders are admin-provisioned
+    role: z.enum(["victim", "commuter"]).default("victim"),
     phone: z.string().trim().max(20).optional().default(""),
     emergencyContacts: z.array(emergencyContactSchema).max(5).optional().default([]),
   }),
