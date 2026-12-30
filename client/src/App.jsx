@@ -8,6 +8,7 @@ import SosPage from "./pages/SosPage.jsx";
 import DispatchPage from "./pages/DispatchPage.jsx";
 import CommuterPage from "./pages/CommuterPage.jsx";
 import FamilyTrackPage from "./pages/FamilyTrackPage.jsx";
+import MetricsPage from "./pages/MetricsPage.jsx";
 
 function AppShell() {
   const { socket, connected } = useSocket();
@@ -18,6 +19,7 @@ function AppShell() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/track/:token" element={<FamilyTrackPage socket={socket} />} />
+        <Route path="/metrics" element={<MetricsPage />} />
         <Route
           path="/sos"
           element={

@@ -32,4 +32,8 @@ export const api = {
   // Hospitals
   getNearestHospitals: (lng, lat, limit = 3) =>
     http.get("/hospitals/nearest", { params: { lng, lat, limit } }).then((r) => r.data.data),
+
+  // System Design & Observability (v2)
+  getMetrics: () => http.get("/metrics").then((r) => r.data.data),
+  getCellCorridor: (cellId) => http.get(`/corridors/cell/${cellId}`).then((r) => r.data.data),
 };

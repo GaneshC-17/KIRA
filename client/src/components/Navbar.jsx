@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Activity, LogOut, Navigation, ShieldAlert, Radio } from "lucide-react";
+import { Activity, BarChart3, LogOut, Navigation, ShieldAlert, Radio } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 
 export default function Navbar({ connected }) {
@@ -64,6 +64,10 @@ export default function Navbar({ connected }) {
             <Link to="/commuter" className={navLinkClass("/commuter")}>
               <Navigation className="h-4 w-4" />
               <span className="hidden sm:inline">Commuter</span>
+            </Link>
+            <Link to="/metrics" className={navLinkClass("/metrics")}>
+              <BarChart3 className="h-4 w-4" />
+              <span className="hidden sm:inline">Metrics</span>
             </Link>
 
             <div className="ml-2 hidden border-l border-slate-200 pl-3 text-right md:block">
